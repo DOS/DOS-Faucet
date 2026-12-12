@@ -1,6 +1,6 @@
 {
     "compilerOptions": {
-        "target": "es6",
+        "target": "ES2022",
         "module": "commonjs",
         "rootDir": "./",
         "outDir": "./build",
@@ -9,12 +9,15 @@
         "skipLibCheck": true,
         "emitDecoratorMetadata": true,
         "experimentalDecorators": true,
-        "resolveJsonModule": true
+        "resolveJsonModule": true,
+        "types": ["node"]
     },
     "include": [
         "./**/*.ts"
     ],
     "exclude": [
-        "node_modules"
+        "node_modules",
+        "client",
+        "test"
     ]
 }

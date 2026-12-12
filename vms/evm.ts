@@ -1,4 +1,4 @@
-import Web3 from 'web3'
+import { Web3 } from 'web3'
 
 import { asyncCallWithTimeout, calculateBaseUnit } from './utils'
 import Log from './Log'
@@ -252,7 +252,7 @@ export default class EVM {
                 this.web3.eth.getBalance(this.account.address),
             ])
 
-            this.nonce = nonce
+            this.nonce = Number(nonce)
             this.balance = BigInt(balance)
 
             await this.fetchERC20Balance()
@@ -412,7 +412,7 @@ export default class EVM {
     }
 
     async getGasPrice(): Promise<string> {
-        return this.web3.eth.getGasPrice()
+        return (await this.web3.eth.getGasPrice()).toString()
     }
 
     // get expected price from the network for legacy txs

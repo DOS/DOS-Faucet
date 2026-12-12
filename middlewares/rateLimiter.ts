@@ -54,8 +54,8 @@ export class RateLimiter {
                 }
             }
 
-            if(this.PATH == '/api/sendToken' && req.body.chain) {
-                const rateLimiter = rateLimiters.get(req.body.erc20 ? req.body.erc20 : req.body.chain)
+            if(this.PATH == '/api/sendToken' && req.body?.chain) {
+                const rateLimiter = rateLimiters.get(req.body?.erc20 ? req.body.erc20 : req.body.chain)
                 if(rateLimiter) {
                     return rateLimiter(req, res, next)
                 }

@@ -2,7 +2,7 @@ import axios from 'axios'
 import configurations from './config.json'
 
 export default axios.create({
-    baseURL: process.env.NODE_ENV == "production" ? configurations.apiBaseEndpointProduction : configurations.apiBaseEndpointDevelopment,
+    baseURL: import.meta.env.PROD ? configurations.apiBaseEndpointProduction : configurations.apiBaseEndpointDevelopment,
     timeout: configurations.apiTimeout,
 })
 
@@ -13,8 +13,6 @@ export const config = {
         getBalance: '/getBalance',
         faucetAddress: 'faucetAddress'
     },
-    SITE_KEY: configurations.CAPTCHA.siteKey,
-    V2_SITE_KEY: configurations.CAPTCHA.v2siteKey,
-    ACTION: configurations.CAPTCHA.action,
+    turnstileSiteKey: configurations.TURNSTILE.siteKey,
     banner: configurations.banner
 }

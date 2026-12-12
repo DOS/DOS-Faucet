@@ -1,22 +1,24 @@
-import { useState, useEffect } from 'react'
-import { ethers } from 'ethers'
+import { useState, useEffect, useRef } from 'react'
+import { isAddress } from 'ethers'
 import { ClipLoader } from "react-spinners"
 import Select from 'react-select'
 
 import './styles/FaucetForm.css'
-import ReCaptcha from './ReCaptcha'
+import Turnstile from './Turnstile'
 import FooterBox from './FooterBox'
 import queryString from 'query-string'
 import { DropdownOption } from './types'
 import { connectAccount } from './Metamask'
 import { AxiosResponse } from 'axios'
+import { createDripRequest } from '../dripRequest'
+import { reportUnexpectedRequestError } from '../requestErrors'
 
 const FaucetForm = (props: any) => {
     const [chain, setChain] = useState<number | null>(null)
     const [token, setToken] = useState<number | null>(null)
-    const [widgetID, setwidgetID] = useState(new Map())
-    const [recaptcha, setRecaptcha] = useState<ReCaptcha | undefined>(undefined)
-    const [isV2, setIsV2] = useState<boolean>(true)
+    const turnstileRef = useRef<Turnstile | null>(null)
+    const turnstileContainerRef = useRef<HTMLDivElement | null>(null)
+    const balanceAbortControllerRef = useRef<AbortController | null>(null)
     const [chainConfigs, setChainConfigs] = useState<any>([])
     const [inputAddress, setInputAddress] = useState<string>("")
     const [couponId, setCouponId] = useState<string>("")
@@ -25,9 +27,9 @@ const FaucetForm = (props: any) => {
     const [options, setOptions] = useState<DropdownOption[]>([])
     const [tokenOptions, setTokenOptions] = useState<DropdownOption[]>([]);
     const [balance, setBalance] = useState<string>("0")
+    const [balanceError, setBalanceError] = useState<string | null>(null)
     const [shouldAllowSend, setShouldAllowSend] = useState<boolean>(false)
     const [isLoading, setIsLoading] = useState<boolean>(false)
-    const [isFetchingBalance, setIsFetchingBalance] = useState<AbortController | null>(null)
     const [sendTokenResponse, setSendTokenResponse] = useState<any>({
         txHash: null,
         message: null
@@ -35,24 +37,39 @@ const FaucetForm = (props: any) => {
 
     // Update chain configs
     useEffect(() => {
-        setRecaptcha(new ReCaptcha(
-            props.config.SITE_KEY,
-            props.config.ACTION,
-            props.config.V2_SITE_KEY,
-            setwidgetID
-        ))
         updateChainConfigs()
         connectAccount(updateAddress, false)
     }, [])
 
     useEffect(() => {
-        if (window.grecaptcha) {
-            window.grecaptcha.ready(() => {
-                setIsV2(true)
-                recaptcha?.loadV2Captcha(props.config.V2_SITE_KEY, widgetID)
+        const turnstile = new Turnstile(props.config.turnstileSiteKey)
+        const container = turnstileContainerRef.current
+        let isMounted = true
+        turnstileRef.current = turnstile
+
+        if (container) {
+            void turnstile.mount(container).catch((error: unknown) => {
+                if (isMounted && reportUnexpectedRequestError(error)) {
+                    setSendTokenResponse({
+                        txHash: null,
+                        message: 'Unable to load the security check. Please refresh and try again.'
+                    })
+                }
             })
         }
-    }, [props.config.V2_SITE_KEY, recaptcha, widgetID, window.grecaptcha])
+
+        return () => {
+            isMounted = false
+            turnstile.remove()
+            if (turnstileRef.current === turnstile) {
+                turnstileRef.current = null
+            }
+        }
+    }, [props.config.turnstileSiteKey])
+
+    useEffect(() => {
+        return () => balanceAbortControllerRef.current?.abort()
+    }, [])
 
     // Update balance whenever chain changes or after transaction is processed
     useEffect(() => {
@@ -198,26 +215,33 @@ const FaucetForm = (props: any) => {
     }
 
     async function updateBalance(): Promise<void> {
-        // Abort pending requests
         const controller = new AbortController();
-        if(isFetchingBalance) {
-            isFetchingBalance.abort()
-        }
-        setIsFetchingBalance(controller)
+        balanceAbortControllerRef.current?.abort()
+        balanceAbortControllerRef.current = controller
 
         if((chain || chain == 0) && chainConfigs.length > 0) {
-            let { chain, erc20 } = getChainParams()
+            try {
+                let { chain, erc20 } = getChainParams()
+                const response: AxiosResponse = await props.axios.get(props.config.api.getBalance, {
+                    params: {
+                        chain,
+                        erc20
+                    },
+                    signal: controller.signal
+                })
             
-            const response: AxiosResponse = await props.axios.get(props.config.api.getBalance, {
-                params: {
-                    chain,
-                    erc20
-                },
-                signal: controller.signal
-            })
-        
-            if(response?.data?.balance || response?.data?.balance == 0) {
-                setBalance(response?.data?.balance)
+                if (!controller.signal.aborted && (response?.data?.balance || response?.data?.balance == 0)) {
+                    setBalance(response?.data?.balance)
+                    setBalanceError(null)
+                }
+            } catch (error: unknown) {
+                if (reportUnexpectedRequestError(error)) {
+                    setBalanceError('Unable to fetch the faucet balance. Please try again.')
+                }
+            } finally {
+                if (balanceAbortControllerRef.current === controller) {
+                    balanceAbortControllerRef.current = null
+                }
             }
         }
     }
@@ -284,7 +308,7 @@ const FaucetForm = (props: any) => {
         setInputAddress(addr!)
         
         if (addr) {
-            if (ethers.utils.isAddress(addr)) {
+            if (isAddress(addr)) {
                 setAddress(addr)
             } else {
                 setAddress(null)
@@ -296,11 +320,6 @@ const FaucetForm = (props: any) => {
 
     function updateCouponId(couponId: any): void {
         setCouponId(couponId!)
-    }
-
-    async function getCaptchaToken(index: number = 0): Promise<{token?:string, v2Token?: string}> {
-        const { token, v2Token } = await recaptcha!.getToken(isV2, widgetID, index)
-        return { token, v2Token }
     }
 
     function updateChain(option: any): void {
@@ -321,15 +340,6 @@ const FaucetForm = (props: any) => {
         }
     }
 
-    const ifCaptchaFailed = (data: any, index: number = 0, reload: boolean = false) => {
-        if(typeof data?.message == "string") {
-            if(data.message.includes("Captcha verification failed")) {
-                setIsV2(true)
-                recaptcha?.loadV2Captcha(props.config.V2_SITE_KEY, widgetID, index, reload);
-            }
-        }
-    }
-
     async function sendToken(): Promise<void> {
         if(!shouldAllowSend) {
             return
@@ -338,31 +348,29 @@ const FaucetForm = (props: any) => {
         try {
             setIsLoading(true)
 
-            const { token, v2Token } = await getCaptchaToken()
+            const token = turnstileRef.current?.getToken() ?? ''
 
             let { chain, erc20 } = getChainParams()
 
-            const response = await props.axios.post(props.config.api.sendToken, {
+            const response = await props.axios.post(props.config.api.sendToken, createDripRequest({
                 address,
                 token,
-                v2Token,
                 chain,
                 erc20,
                 couponId
-            })
+            }))
             data = response?.data
         } catch(err: any) {
             data = err?.response?.data || err
+        } finally {
+            turnstileRef.current?.reset()
+            setIsLoading(false)
         }
-
-        ifCaptchaFailed(data)
 
         setSendTokenResponse({
             txHash: data?.txHash,
-            message: data?.message
+            message: data?.message || 'Unable to complete the faucet request. Please try again.'
         })
-
-        setIsLoading(false)
     }
 
     const getOptionByValue = (value: any): DropdownOption => {
@@ -466,13 +474,12 @@ const FaucetForm = (props: any) => {
         </div>
     )
 
-    const resetRecaptcha = (): void => {
-        // setIsV2(false)
-        recaptcha!.resetV2Captcha(widgetID)
+    const resetTurnstile = (): void => {
+        turnstileRef.current?.reset()
     }
 
     const back = (): void => {
-        resetRecaptcha()
+        resetTurnstile()
         setSendTokenResponse({
             txHash: null,
             message: null
@@ -556,15 +563,15 @@ const FaucetForm = (props: any) => {
                             />
                         </div>
 
-                        <span className='rate-limit-text' style={{color: "red"}}>{sendTokenResponse?.message}</span>
+                        <span className='rate-limit-text' style={{color: "red"}}>{sendTokenResponse?.message || balanceError}</span>
 
-                        <div className='v2-recaptcha' style={{marginTop: "10px"}}></div>
+                        <div ref={turnstileContainerRef} className='turnstile-widget' style={{marginTop: "10px"}}></div>
                         
                         <div className="beta-alert">
                             <p>This is a testnet faucet. Funds are not real.</p>
                         </div>
                     
-                        <button className={shouldAllowSend ? 'send-button' : 'send-button-disabled'} onClick={sendToken}>
+                        <button className={shouldAllowSend ? 'send-button' : 'send-button-disabled'} onClick={sendToken} disabled={!shouldAllowSend || isLoading}>
                             {
                                 isLoading
                                 ?
