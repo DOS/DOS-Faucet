@@ -86,7 +86,7 @@ new RateLimiter(app, [
     }
 })
 
-const captcha: VerifyCaptcha = new VerifyCaptcha(app, process.env.CAPTCHA_SECRET!, process.env.V2_CAPTCHA_SECRET!)
+const captcha = VerifyCaptcha.fromEnvironment(process.env)
 
 let evms = new Map<string, EVMInstanceAndConfig>()
 
@@ -279,7 +279,7 @@ app.get('/ip', (req: any, res: any) => {
     })
 })
 
-app.get('*', async (req: any, res: any) => {
+app.get('/{*splat}', async (req: any, res: any) => {
     const chain = req.query.subnet;
     const erc20 = req.query.erc20;
     if (NATIVE_CLIENT) {

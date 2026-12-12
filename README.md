@@ -65,7 +65,7 @@ You can also deploy and build your faucet by using the [Avalanche Faucet](https:
 ### Requirements
 
 * [Node](https://nodejs.org/en) >= 17.0 and [npm](https://www.npmjs.com/) >= 8.0
-* [Google's ReCaptcha](https://www.google.com/recaptcha/intro/v3.html) v3 keys
+* [Cloudflare Turnstile](https://www.cloudflare.com/application-services/products/turnstile/) site key and secret
 * [Docker](https://www.docker.com/get-started/)
 
 ### Installation
@@ -86,14 +86,13 @@ We need to configure our application with the server API endpoints and Captcha s
     "apiBaseEndpointProduction": "/api/",
     "apiBaseEndpointDevelopment": "http://localhost:8000/api/",
     "apiTimeout": 10000,
-    "CAPTCHA": {
-        "siteKey": "6LcNScYfAAAAAJH8fauA-okTZrmAxYqfF9gOmujf",
-        "action": "faucetdrip"
+    "TURNSTILE": {
+        "siteKey": "REPLACE_WITH_TURNSTILE_SITEKEY"
     }
 }
 ```
 
-Put the Google's ReCaptcha site-key without which the faucet client can't send the necessary captcha response to the server. This key is not a secret and could be public.
+Set the public Cloudflare Turnstile site key. The client renders the managed widget explicitly with action `faucet-drip` and sends the response in the `token` field.
 
 In the above file, there are 2 base endpoints for the faucet server `apiBaseEndpointProduction` and `apiBaseEndpointDevelopment`.
 
@@ -107,7 +106,7 @@ On the server side, we need to configure 2 files - `.env` for secret keys and `c
 
 #### Setup Environment Variables
 
-Setup the environment variable with your private key and ReCaptcha secret. Make a `.env` file in your preferred location with the following credentials, as this file will not be committed to the repository. The faucet server can handle multiple EVM chains, and therefore requires private keys for addresses with funds on each of the chains.
+Set up the environment variables with your private key and Turnstile secret. Make a `.env` file in your preferred location with the following credentials, as this file will not be committed to the repository. The faucet server can handle multiple EVM chains, and therefore requires private keys for addresses with funds on each chain.
 
 If you have funds on the same address on every chain, then you can specify them with the single variable`PK`. But if you have funds on different addresses on different chains, then you can provide each of the private keys against the ID of the chain, as shown below.
 
@@ -115,7 +114,8 @@ If you have funds on the same address on every chain, then you can specify them 
 C="C chain private key"
 WAGMI="Wagmi chain private key"
 PK="Sender Private Key with Funds in it"
-CAPTCHA_SECRET="Google ReCaptcha Secret"
+TURNSTILE_SECRET="Cloudflare Turnstile secret"
+TURNSTILE_ACTION="faucet-drip"
 ```
 `PK` will act as a fallback private key, in case, the key for any chain is not provided.
 
@@ -285,7 +285,7 @@ It is also quite common to have Cloudflare as the last reverse proxy or the expo
 
 ### Captcha Verification
 
-Captcha is required to prove the user is a human and not a bot. For this purpose, we will use [Google's Recaptcha](https://www.google.com/recaptcha/intro/v3.html). The server side will require `CAPTCHA_SECRET` that should not be exposed. You can set the threshold score to pass the captcha test by the users [here](https://github.com/ava-labs/avalanche-faucet/blob/23eb300635b64130bc9ce10d9e894f0a0b3d81ea/middlewares/verifyCaptcha.ts#L20).
+Captcha is required to prove a requester is human and not a bot. The faucet uses [Cloudflare Turnstile](https://www.cloudflare.com/application-services/products/turnstile/). The client site key is public; the server requires `TURNSTILE_SECRET` and `TURNSTILE_ACTION=faucet-drip`, neither of which is exposed to the browser. The server verifies the response token, its action, and the configured hostname allowlist.
 
 You can disable these Captcha verifications and rate limiters for testing the purpose, by tweaking in the `server.ts` file.
 
@@ -416,7 +416,7 @@ Errors are not expected, but if you are facing some of the errors shown, then yo
 This is a rate-limiting message. Every Subnet can set its drop limits. The above message suggests that you have reached your drop limit i.e. the number of times you could request coins within the window of X minutes. You should try requesting after X minutes. If you are facing this problem, even when you are requesting for the first time in the window, you may be behind some proxy, WiFi, or VPN service that is also being used by some other user.
 
 * **Captcha verification failed! Try refreshing**
-We are using v3 of [Google's ReCaptcha](https://developers.google.com/recaptcha/docs/v3). This version uses scores between 0 and 1 to rate the interaction of humans with the website, with 0 being the most suspicious one. You do not have to solve any puzzle or mark the **I am not a Robot** checkbox. The score will be automatically calculated. We want our users to score at least 0.3 to use the faucet. This is configurable, and we will update the threshold after having broader data. But if you are facing this issue, then you can try refreshing your page, disabling ad-blockers, or switching off any VPN. You can follow this [guide](https://2captcha.com/blog/google-doesnt-accept-recaptcha-answers) to get rid of this issue.
+The faucet uses a managed Cloudflare Turnstile widget. If verification fails, complete the security check again and retry. If the widget does not load, refresh the page and check that browser extensions or network rules are not blocking `challenges.cloudflare.com`.
 
 * **Internal RPC error! Please try after sometime**
 This is an internal error in the Subnet's node, on which we are making an RPC for sending transactions. A regular check will update the RPC's health status every 30 seconds (default) or whatever is set in the configuration. This may happen only in rare scenarios and you cannot do much about it, rather than waiting.

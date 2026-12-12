@@ -1,0 +1,13 @@
+node_modules
+client/node_modules
+build
+.git
+.github
+.superpowers
+docs
+test
+.env
+.env.*
+!.env.dist
+.codex
+npm-debug.log*

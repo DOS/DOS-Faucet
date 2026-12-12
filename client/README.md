@@ -5,7 +5,7 @@ This repository has both server and client that is required to host a faucet for
 ## Requirements
 
 * [Node](https://nodejs.org/en) >= 17.0 and [npm](https://www.npmjs.com/) >= 8.0
-* [Google's ReCaptcha](https://www.google.com/recaptcha/intro/v3.html) v3 keys
+* [Cloudflare Turnstile](https://www.cloudflare.com/application-services/products/turnstile/) site key
 
 ## Installation
 
@@ -24,14 +24,13 @@ We need to configure our application with the server API endpoints and Captcha s
     "banner": "/banner.png",
     "apiBaseEndpoint": "https://test-faucet.network/api",
     "apiTimeout": 10000,
-    "CAPTCHA": {
-        "siteKey": "6LcNScYfAAAAAJH8fauA-okTZrmAxYqfF9gOmujf",
-        "action": "faucetdrip"
+    "TURNSTILE": {
+        "siteKey": "REPLACE_WITH_TURNSTILE_SITEKEY"
     }
 }
 ```
 
-Put the Google's ReCaptcha site-key without which the faucet client can't send the necessary captcha response to the server. This key is not a secret and could be public.
+Set the public Cloudflare Turnstile site key. It is not a secret. The client renders the managed widget explicitly with action `faucet-drip` and sends its response in the `token` field.
 
 In the above file, `apiBaseEndpoint` is the base endpoint of the faucet server. It should be a valid URL where the server's APIs are hosted. If the endpoints for API has a leading `/v1/api` and the server is running on localhost at port 3000, then you should use `http://localhost:3000/v1/api`.
 
@@ -41,7 +40,7 @@ On server-side, we need to configure 2 files - `server/.env` for secret keys and
 
 ### Setup Environment Variables
 
-Setup the environment variable with your private key and recaptcha secret. Make a `.env` file inside the `/server` directory with following credentials. The faucet server can handle multiple EVM chains, and therefore requires private keys for addresses with funds on each of the chain.
+Set up the environment variables with private keys and the server-side Turnstile secret. Make a `.env` file inside the `/server` directory with the following credentials. The faucet server can handle multiple EVM chains, and therefore requires private keys for addresses with funds on each chain.
 
 If you have funds on the same address on every chain, then you can just use `PK` variable. But if you have funds on different addresses on different chains, then you can provide each of the private key against their chain name, as shown below.
 
@@ -49,7 +48,7 @@ If you have funds on the same address on every chain, then you can just use `PK`
 C="C chain private key"
 WAGMI="Wagmi chain private key"
 PK="Sender Private Key with Funds in it"
-CAPTCHA_SECRET="Google ReCaptcha Secret"
+TURNSTILE_SECRET="Cloudflare Turnstile Secret"
 TOTPKEY="Base32 string with minimum 16 characters"
 ```
 
