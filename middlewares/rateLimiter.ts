@@ -23,7 +23,7 @@ export class RateLimiter {
         this.PATH = configs[0].RATELIMIT.PATH || '/api/sendToken'
         this.type = type
 
-        let rateLimiters: any = new Map()
+        const rateLimiters = new Map<string, RateLimitRequestHandler>()
         configs.forEach((config: any) => {
             const { RATELIMIT } = config
 
@@ -54,14 +54,21 @@ export class RateLimiter {
                 }
             }
 
-            if(this.PATH == '/api/sendToken' && req.body?.chain) {
-                const rateLimiter = rateLimiters.get(req.body?.erc20 ? req.body.erc20 : req.body.chain)
-                if(rateLimiter) {
+            if (this.PATH == '/api/sendToken' && typeof req.body?.chain === 'string') {
+                const key = typeof req.body?.erc20 === 'string' && req.body.erc20.length > 0
+                    ? req.body.erc20
+                    : req.body.chain
+                const rateLimiter = rateLimiters.get(key)
+                if (typeof rateLimiter === 'function') {
                     return rateLimiter(req, res, next)
                 }
                 next()
             } else {
-                return rateLimiters.get(configs[0].ID)(req, res, next)
+                const defaultLimiter = rateLimiters.get(configs[0].ID)
+                if (typeof defaultLimiter === 'function') {
+                    return defaultLimiter(req, res, next)
+                }
+                next()
             }
         })
     }

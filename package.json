@@ -45,6 +45,7 @@
     "typescript": "^5.9.3"
   },
   "overrides": {
-    "axios": "^1.19.0"
+    "axios": "^1.19.0",
+    "zod": ">=4.6.6"
   }
 }
